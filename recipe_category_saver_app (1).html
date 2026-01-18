@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Recipe Manager</title>
+  <style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;700&display=swap');
+  body { font-family: 'Noto Sans Malayalam', sans-serif; background: linear-gradient(135deg, #fff7e6, #ffe0b2); padding: 15px; }
+  h1 { text-align: center; color: #bf360c; margin-bottom: 10px; }
+  .container { max-width: 750px; margin: auto; background: #ffffff; padding: 22px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); }
+  input, textarea, select { width: 100%; margin: 8px 0; padding: 12px; border-radius: 10px; border: 1px solid #ddd; font-size: 15px; }
+  textarea { min-height: 100px; }
+  button { background: linear-gradient(135deg, #ff7043, #ff5722); color: white; border: none; border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 600; }
+  button:hover { opacity: 0.9; }
+  .recipe { background: #fff3e0; padding: 14px; margin-top: 14px; border-radius: 14px; position: relative; animation: fadeIn 0.4s ease-in; }
+  @keyframes fadeIn { from {opacity:0; transform:translateY(10px);} to {opacity:1;} }
+  .recipe strong { font-size: 18px; color: #e64a19; }
+  .recipe em { font-size: 13px; color: #6d4c41; }
+  .actions { position: absolute; top: 12px; right: 12px; }
+  .actions button { background: #ffe0b2; color: #bf360c; padding: 4px 8px; border-radius: 8px; margin-left: 4px; }
+  img { max-width: 100%; border-radius: 12px; margin-top: 8px; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  .favorite { color: gold; cursor: pointer; font-size: 20px; }
+  hr { border: none; border-top: 1px dashed #ffccbc; margin: 15px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🍽️ Smart Recipe Manager</h1>
+
+    <input id="title" placeholder="വിഭവത്തിന്റെ പേര്" />
+    <select id="category">
+      <option>പ്രഭാതഭക്ഷണം</option>
+      <option>ഉച്ചഭക്ഷണം</option>
+      <option>ഡിന്നർ</option>
+      <option>സ്നാക്സ്</option>
+      <option>മധുരം</option>
+    </select>
+
+    <textarea id="recipe" placeholder="റെസിപ്പി"></textarea>
+
+    <input id="ingredientInput" placeholder="ഇൻഗ്രീഡിയന്റ് ചേർക്കുക" />
+    <button onclick="addIngredient()" style="width:auto;margin-bottom:10px;">➕ ചേർക്കുക</button>
+    <ul id="ingredientList"></ul>
+
+    <input type="file" id="image" accept="image/*" />
+    <button onclick="saveRecipe()">സേവ്</button>
+
+    <hr/>
+    <input placeholder='🔍 തിരയുക' id='search' oninput='loadRecipes()'>
+    <select id="filter" onchange="loadRecipes()">
+      <option value="all">എല്ലാം</option>
+      <option>പ്രഭാതഭക്ഷണം</option>
+      <option>ഉച്ചഭക്ഷണം</option>
+      <option>ഡിന്നർ</option>
+      <option>സ്നാക്സ്</option>
+      <option>മധുരം</option>
+    </select>
+
+    <button onclick="exportRecipes()">💾 Export Recipes (JSON)</button>
+    <input type='file' id='importFile' onchange='importRecipes(event)' style='margin-top:5px;'>
+
+    <div id="list"></div>
+  </div>
+
+<script>
+let editIndex=-1;
+let tempIngredients=[];
+
+function addIngredient(){
+  const input=document.getElementById('ingredientInput');
+  if(input.value.trim()==='')return;
+  tempIngredients.push(input.value.trim());
+  input.value='';
+  renderIngredientList();
+}
+
+function renderIngredientList(){
+  const ul=document.getElementById('ingredientList');
+  ul.innerHTML='';
+  tempIngredients.forEach((ing,i)=>{
+    const li=document.createElement('li');
+    li.textContent=ing+' '; 
+    const btn=document.createElement('button');
+    btn.textContent='❌';
+    btn.onclick=()=>{ tempIngredients.splice(i,1); renderIngredientList(); };
+    li.appendChild(btn);
+    ul.appendChild(li);
+  });
+}
+
+function saveRecipe(){
+  const title=document.getElementById('title').value;
+  const category=document.getElementById('category').value;
+  const recipe=document.getElementById('recipe').value;
+  const ingredients=[...tempIngredients];
+  const imgFile=document.getElementById('image').files[0];
+  if(!title||!recipe)return alert('വിവരങ്ങൾ നൽകുക');
+
+  const data=JSON.parse(localStorage.getItem('recipes')||'[]');
+
+  const saveData=img=>{
+    const obj={title,category,recipe,ingredients,img,favorite:false};
+    if(editIndex>=0)data[editIndex]=obj; else data.push(obj);
+    localStorage.setItem('recipes',JSON.stringify(data));
+    clearForm(); loadRecipes();
+  };
+
+  if(imgFile){
+    const reader=new FileReader();
+    reader.onload=e=>saveData(e.target.result);
+    reader.readAsDataURL(imgFile);
+  }else saveData(null);
+}
+
+function toggleFavorite(i){
+  const data=JSON.parse(localStorage.getItem('recipes')||'[]');
+  data[i].favorite=!data[i].favorite;
+  localStorage.setItem('recipes',JSON.stringify(data));
+  loadRecipes();
+}
+
+function loadRecipes(){
+  const q=document.getElementById('search').value.toLowerCase()||'';
+  const data=JSON.parse(localStorage.getItem('recipes')||'[]');
+  const filter=document.getElementById('filter').value;
+  const list=document.getElementById('list');
+  list.innerHTML='';
+  data.forEach((r,i)=>{
+    if(filter!=='all'&&r.category!==filter)return;
+    if(q&&!r.title.toLowerCase().includes(q))return;
+    const div=document.createElement('div');
+    div.className='recipe';
+    const ingredientsHTML=r.ingredients.length>0?`<ul>${r.ingredients.map(ing=>`<li>${ing}</li>`).join('')}</ul>`:'';
+    const favHTML=`<span class='favorite' onclick='toggleFavorite(${i})'>${r.favorite?'★':'☆'}</span>`;
+    div.innerHTML=`<div class='actions'>
+      <button onclick='editRecipe(${i})'>✏️</button>
+      <button onclick='deleteRecipe(${i})'>🗑️</button>
+    </div>
+    ${favHTML}<strong>${r.title}</strong> ⭐<br><em>${r.category}</em>
+    <p>${r.recipe}</p>
+    ${ingredientsHTML}
+    ${r.img?`<img src='${r.img}'>`:''}`;
+    list.appendChild(div);
+  });
+}
+
+function editRecipe(i){
+  const r=JSON.parse(localStorage.getItem('recipes'))[i];
+  document.getElementById('title').value=r.title;
+  document.getElementById('category').value=r.category;
+  document.getElementById('recipe').value=r.recipe;
+  tempIngredients=r.ingredients||[];
+  renderIngredientList();
+  editIndex=i;
+}
+
+function deleteRecipe(i){
+  const d=JSON.parse(localStorage.getItem('recipes'));
+  d.splice(i,1);
+  localStorage.setItem('recipes',JSON.stringify(d));
+  loadRecipes();
+}
+
+function clearForm(){
+  document.getElementById('title').value='';
+  document.getElementById('recipe').value='';
+  tempIngredients=[]; renderIngredientList();
+  document.getElementById('image').value='';
+  editIndex=-1;
+}
+
+function exportRecipes(){
+  const data=localStorage.getItem('recipes');
+  const blob=new Blob([data],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='recipes.json';
+  a.click();
+}
+
+function importRecipes(event){
+  const file=event.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    localStorage.setItem('recipes',e.target.result);
+    loadRecipes();
+  };
+  reader.readAsText(file);
+}
+
+loadRecipes();
+</script>
+</body>
+</html>
